@@ -97,8 +97,17 @@ now need the key (the callback via a single-use state that only a keyed
 the stored token with their own WHOOP account.
 
 **Next, in order of value:**
-1. **A deload flag.** Several days of falling recovery with rising strain,
-   surfaced before the hole is dug. Actionable, needs only weeks of data.
+1. **A deload flag.** Several days of falling recovery and HRV, read
+   against what the lifts themselves show: reps falling, or lifts landing
+   on "Hold the weight, don't chase reps". Surfaced before the hole is dug.
+   Actionable, needs only weeks of data. **Do not use strain as the load
+   side on gym days.** Tested 27 Oct 2026: relabelling one session from a
+   cardio activity to a strength one, with the same heart rate data, lifted
+   its strain by about half, because Whoop adds a muscular-load estimate
+   from activity type and duration. So lifting strain rises with session
+   length, not effort. Strain may count only on days with no gym session.
+   One session, so the size of the uplift is that session's, not a
+   constant; the mechanism is the reliable part.
 2. **Chart HRV and resting heart rate.** They appear only in averages today,
    because typed data was too sparse to draw. HRV drift below baseline is the
    useful early warning.

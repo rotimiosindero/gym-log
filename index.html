@@ -783,7 +783,7 @@
    repUnit: reps | sec
    A pin value of 13.5 renders as "13+", matching the file's notation.
 ------------------------------------------------------------------*/
-/* The weekday each session belongs to, and which evenings carry BJJ, used to
+/* The weekday each session belongs to, and which evenings carry other training, used to
    live here. They came out on purpose: this repository is public, and a fixed
    weekly timetable says when you are reliably not at home, which is a more
    sensitive thing to publish than any lift. Nothing needed them either, since
@@ -818,9 +818,9 @@ const BASE_PROGRAMME = [
   // ---- Upper A
   // Rotator cuff, first thing on both upper days, on the cable fly's stack
   // on both days. See PIN_FROM.
-  { id: "ua13", s: "upperA", name: "Internal Rotation, Cable", unit: "pin", sets: 3, lo: 10, hi: 15, inc: 0.5, lead: true },
-  { id: "ua14", s: "upperA", name: "External Rotation, Cable", unit: "pin", sets: 3, lo: 10, hi: 15, inc: 0.5, lead: true },
-  { id: "ua15", s: "upperA", name: "90 degree Rotation, Cable", unit: "pin", sets: 3, lo: 10, hi: 15, inc: 0.5, lead: true },
+  { id: "ua13", s: "upperA", name: "Internal Rotation, Cable", unit: "pin", sets: 1, warm: 1, lo: 10, hi: 15, inc: 0.5, lead: true },
+  { id: "ua14", s: "upperA", name: "External Rotation, Cable", unit: "pin", sets: 1, warm: 1, lo: 10, hi: 15, inc: 0.5, lead: true },
+  { id: "ua15", s: "upperA", name: "90 degree Rotation, Cable", unit: "pin", sets: 1, warm: 1, lo: 10, hi: 15, inc: 0.5, lead: true },
   { id: "ua1", s: "upperA", name: "Machine press (mid)", unit: "kg", sets: 4, lo: 6, hi: 8, inc: 2.5 },
   { id: "ua2", s: "upperA", name: "Bent-over row, underhand BB", unit: "kg", sets: 4, lo: 6, hi: 8, inc: 2.5 },
   { id: "ua3", s: "upperA", name: "Bent-over row, overhand BB (form)", unit: "kg", sets: 4, lo: 6, hi: 8, inc: 2.5 },
@@ -844,16 +844,19 @@ const BASE_PROGRAMME = [
   { id: "lb7", s: "lowerB", name: "Abductor (out)", unit: "pin", sets: 4, lo: 8, hi: 10, inc: 1 },
 
   // ---- Upper B
-  { id: "ub15", s: "upperB", name: "Internal Rotation, Cable", unit: "pin", sets: 3, lo: 10, hi: 15, inc: 0.5, lead: true },
-  { id: "ub16", s: "upperB", name: "External Rotation, Cable", unit: "pin", sets: 3, lo: 10, hi: 15, inc: 0.5, lead: true },
-  { id: "ub17", s: "upperB", name: "90 degree Rotation, Cable", unit: "pin", sets: 3, lo: 10, hi: 15, inc: 0.5, lead: true },
+  { id: "ub15", s: "upperB", name: "Internal Rotation, Cable", unit: "pin", sets: 1, warm: 1, lo: 10, hi: 15, inc: 0.5, lead: true },
+  { id: "ub16", s: "upperB", name: "External Rotation, Cable", unit: "pin", sets: 1, warm: 1, lo: 10, hi: 15, inc: 0.5, lead: true },
+  { id: "ub17", s: "upperB", name: "90 degree Rotation, Cable", unit: "pin", sets: 1, warm: 1, lo: 10, hi: 15, inc: 0.5, lead: true },
   { id: "ub1", s: "upperB", name: "DB incline", unit: "kg", sets: 4, lo: 6, hi: 8, inc: 2.5 },
   { id: "ub2", s: "upperB", name: "Cable row", unit: "pin", sets: 3, lo: 6, hi: 8, inc: 1 },
   { id: "ub3", s: "upperB", name: "Cable row, wide", unit: "pin", sets: 3, lo: 6, hi: 8, inc: 1 },
   { id: "ub4", s: "upperB", name: "Cable row, single", unit: "pin", sets: 3, lo: 6, hi: 8, inc: 0.5, opt: true },
   { id: "ub5", s: "upperB", name: "Shoulder rope pull through", unit: "pin", sets: 4, lo: 6, hi: 8, inc: 0.5 },
   { id: "ub6", s: "upperB", name: "Face pull (ball grip)", unit: "pin", sets: 4, lo: 6, hi: 8, inc: 0.5 },
-  { id: "ub7", s: "upperB", name: "Pec dec", unit: "kg", sets: 4, lo: 6, hi: 8, inc: 2, plus: true },
+  { id: "ub7", s: "upperB", name: "Pec dec", unit: "kg", sets: 4, lo: 6, hi: 8, inc: 4.5, plus: true,
+    // Printed on the stack: 10lb plates labelled in rounded kilos, so the
+    // gaps alternate 4 and 5. Read off a photo of the machine, 30 Oct 2026.
+    stack: [5, 9, 14, 18, 23, 27, 32, 36, 41, 45, 50, 55, 59, 64, 68, 73, 77, 82, 86, 91, 95, 100, 105, 109] },
   { id: "ub8", s: "upperB", name: "Fly", unit: "kg", sets: 4, lo: 6, hi: 8, inc: 5 },
   { id: "ub9", s: "upperB", name: "Bar pull-down, wide grip", unit: "pin", sets: 4, lo: 6, hi: 8, inc: 0.5 },
   { id: "ub10", s: "upperB", name: "Rear delt fly (single arm cable)", unit: "pin", sets: 4, lo: 6, hi: 8, inc: 0.5 },
@@ -1097,6 +1100,12 @@ const hasDrop = (l) => !!(l && l.drops && l.drops.some(Boolean));
 function loadKg(ex, v) {
   if (ex && ex.unit === "pin") { const k = pinToKg(ex, v); return k == null ? v : k; }
   return v;
+}
+
+/** A warm-up set is done light before the working sets and is not logged,
+ *  so it shows on the plan and nowhere else. */
+function warmText(e) {
+  return e.warm ? e.warm + " warm-up + " : "";
 }
 
 /** Everything moved in one entry, the dropped part included. */
@@ -1407,7 +1416,7 @@ const STORE_KEY = "gym:tracker:v2";
 const LEGACY_KEY = "gym:tracker:v1";
 const DELOAD_PCT = 0.3;
 const URI_BUDGET = 7000; // conservative ceiling for a custom-protocol URL
-const VERSION = "2.10.2 \u00b7 edit exercises, more tables";
+const VERSION = "2.10.4 \u00b7 pec dec stack, cuff warm-ups";
 
 const C = {
   muted: "var(--muted)", accent: "var(--accent)", pb: "var(--pb)",
@@ -1424,6 +1433,13 @@ const fmtPin = (n) => (n % 1 === 0.5 ? Math.floor(n) + "+" : String(n));
    every sum work in true kilos, and only the writing changes: 52.5 is
    shown as "50+", meaning the 50 step plus the half plate. */
 function fmtKg(ex, n) {
+  if (ex && ex.stack) {
+    const i = ex.stack.findIndex((v) => Math.abs(v - n) < 1e-6);
+    if (i >= 0) return String(ex.stack[i]);
+    const j = ex.stack.findIndex((v, k) => k < ex.stack.length - 1 && Math.abs((v + ex.stack[k + 1]) / 2 - n) < 1e-6);
+    if (ex.plus && j >= 0) return ex.stack[j] + "+";
+    return String(Number(n.toFixed(2)));
+  }
   const k = ex && ex.plus && ex.inc ? n / ex.inc : NaN;
   if (Math.abs(k - Math.round(k)) < 1e-9 && Math.round(k) % 2 === 1) return Number((n - ex.inc).toFixed(2)) + "+";
   return String(Number(n.toFixed(2)));
@@ -1441,6 +1457,40 @@ function fmtLoad(ex, n) {
 function roundToInc(v, inc) {
   if (!inc) return v;
   return Math.max(inc, Math.round(v / inc) * inc);
+}
+
+/* A lift with a `stack` moves along the numbers printed on its machine
+   rather than in equal steps, because a stack sold in pounds and labelled
+   in rounded kilos does not go up evenly: 41, 45, 50, 55, 59. With plus,
+   the halfway point between two plates is a step too, stored as the real
+   halfway kilos so every sum stays true, and written "45+". */
+function ladder(ex) {
+  if (!ex || !ex.stack) return null;
+  const out = [];
+  ex.stack.forEach((v, i) => {
+    out.push(v);
+    if (ex.plus && i < ex.stack.length - 1) out.push((v + ex.stack[i + 1]) / 2);
+  });
+  return out;
+}
+
+/** The nearest load this lift can actually be set to. */
+function snapLoad(ex, v) {
+  const L = ladder(ex);
+  if (!L) return roundToInc(v, ex.inc || 1);
+  return L.reduce((a, b) => (Math.abs(b - v) < Math.abs(a - v) ? b : a));
+}
+
+/** k steps up (or down, if negative) from v, on the machine's own steps. */
+function moveLoad(ex, v, k) {
+  const L = ladder(ex);
+  if (!L) return Math.max(0, Number((v + k * (ex.inc || 1)).toFixed(2)));
+  const clamp = (i) => L[Math.max(0, Math.min(L.length - 1, i))];
+  const on = L.findIndex((x) => Math.abs(x - v) < 1e-6);
+  if (on >= 0) return clamp(on + k);
+  if (k > 0) { const j = L.findIndex((x) => x > v); return j < 0 ? L[L.length - 1] : clamp(j + k - 1); }
+  let j = -1; L.forEach((x, i) => { if (x < v) j = i; });
+  return j < 0 ? L[0] : clamp(j + k + 1);
 }
 
 const today = () => {
@@ -1491,9 +1541,12 @@ function statusFor(exId, log) {
      the working weight. Getting further into the set before the drop shows
      up as more reps at the working weight, which is ordinary progress. */
   const ex = BY_ID[exId];
+  /* Only the sets the programme asks for now are compared, so a lift cut
+     from three sets to one is not read as a session of lost reps. */
+  const counted = (l) => (ex && ex.sets ? l.reps.slice(0, ex.sets) : l.reps);
   for (let i = run.length - 1; i > 0; i--) {
-    const now = sum(run[i].reps);
-    const prev = sum(run[i - 1].reps);
+    const now = sum(counted(run[i]));
+    const prev = sum(counted(run[i - 1]));
     if (now > prev) break;
     const dropped = hasDrop(run[i]);
     if (dropped && ex && entryWork(ex, run[i]) > entryWork(ex, run[i - 1])) break;
@@ -1565,7 +1618,7 @@ function todayRecovery() {
 /** What the status means for today, under the pill on the exercise page. */
 function statusAdvice(ex, st, target) {
   const box = (t) => '<div class="body-copy" style="margin-top:12px">' + t + "</div>";
-  const down = target == null ? null : fmtLoad(ex, roundToInc(target * (1 - DELOAD_PCT), ex.inc || 1));
+  const down = target == null ? null : fmtLoad(ex, snapLoad(ex, target * (1 - DELOAD_PCT)));
   const button = down ? " The Deload button below takes it to " + esc(down) + "." : "";
   if (st.code === "decline") {
     return box("Reps have gone backwards twice running at this weight. Come down today." + button);
@@ -1716,8 +1769,22 @@ function suggestLoad(ex, reps, rir, load) {
     steps = nearest(kg + heldKg, SUGGEST_STEPS);
     capped = nearest(kg + rawKg, 20) > steps;
   }
-  const next = Number((load + dir * steps * inc).toFixed(2));
-  if (next <= 0) return null;
+  /* A printed stack: same idea, along the machine's own steps, since an
+     even step would land between plates. */
+  if (ex.stack && !flat) {
+    const reach = (goal, most) => {
+      let bestK = 1, gap = Infinity;
+      for (let k = 1; k <= most; k++) {
+        const v = moveLoad(ex, load, dir * k);
+        if (Math.abs(v - goal) < gap) { gap = Math.abs(v - goal); bestK = k; }
+      }
+      return bestK;
+    };
+    steps = reach(kg + heldKg, SUGGEST_STEPS);
+    capped = reach(kg + rawKg, 20) > steps;
+  }
+  const next = ex.stack ? moveLoad(ex, load, dir * steps) : Number((load + dir * steps * inc).toFixed(2));
+  if (next <= 0 || next === load) return null;
 
   return { dir: dir, load: next, steps: steps, from: load, best: best,
            rir: rir, flat: flat, uncal: kg == null,
@@ -2276,7 +2343,7 @@ function renderSession() {
       '<div class="load">' + esc(fmtLoad(e, load)) + "</div>" +
       "</div>" +
       '<div class="stack" style="margin-top:8px;gap:8px;align-items:center">' +
-      '<span style="font-size:12px;color:var(--muted)">' + e.sets + " \u00d7 " + e.lo + "\u2013" + e.hi + (e.repUnit === "sec" ? "s" : "") + "</span>" +
+      '<span style="font-size:12px;color:var(--muted)">' + warmText(e) + e.sets + " \u00d7 " + e.lo + "\u2013" + e.hi + (e.repUnit === "sec" ? "s" : "") + "</span>" +
       plan +
       (pk != null && !atPB ? pill(fmtLoad(e, pk) + " peak", C.muted) : "") +
       (st.code !== "new" && st.code !== "ok" ? pill(st.label, st.tone) : "") +
@@ -2319,7 +2386,7 @@ function renderSessionEdit(s) {
       h += '<div class="edit-row" data-id="' + esc(e.id) + '">' +
         '<span class="drag-handle" aria-hidden="true">≡</span>' +
         '<span class="edit-name">' + esc(e.name) + (e.opt ? ' <span class="opt">(if time)</span>' : "") +
-        '<em>' + e.sets + " × " + e.lo + "–" + e.hi + " · " + esc(groupLabel(e.mg)) + '</em></span>' +
+        '<em>' + warmText(e) + e.sets + " × " + e.lo + "–" + e.hi + " · " + esc(groupLabel(e.mg)) + '</em></span>' +
         '<button class="btn-mini" onclick="openExerciseEdit(\'' + e.id + '\')">Edit</button>' +
         '<button class="btn-mini" onclick="benchExercise(\'' + e.id + '\')">Bench</button>' +
         "</div>";
@@ -2710,7 +2777,7 @@ function renderExercise() {
     (ex.unit === "bw" ? "BW" : target == null ? "\u2013\u2013" : ex.unit === "pin" ? '"' + fmtPin(target) + '"' : fmtKg(ex, target)) +
     "</div>" +
     '<div style="font-size:16px;color:var(--muted);padding-bottom:6px">' +
-    (ex.unit === "kg" ? "kg" : ex.unit === "pin" ? "pin" : "") + " \u00b7 " + ex.sets + " \u00d7 " + ex.lo + "\u2013" + ex.hi + (ex.repUnit === "sec" ? " sec" : "") +
+    (ex.unit === "kg" ? "kg" : ex.unit === "pin" ? "pin" : "") + " \u00b7 " + warmText(ex) + ex.sets + " \u00d7 " + ex.lo + "\u2013" + ex.hi + (ex.repUnit === "sec" ? " sec" : "") +
     "</div></div>" +
     '<div class="stack" style="margin-top:12px;gap:8px">' +
     (target != null && peak != null && target < peak ? pill("Peak " + fmtLoad(ex, peak), C.warn) : "") +
@@ -2731,7 +2798,7 @@ function renderExercise() {
       '<div class="suggest-val">' + esc(ex.unit === "pin" ? '"' + fmtPin(sgNext.load) + '"' : fmtKg(ex, sgNext.load)) +
       "<span>" + (ex.unit === "pin" ? " pin" : "kg") + "</span></div>" +
       '<button class="btn-mini solid" onclick="useSuggested(' + sgNext.load + ')">Use it</button>' +
-      '<span class="suggest-step">' + (sgNext.dir > 0 ? "+" : "\u2212") + esc(fmtLoad(ex, sgNext.steps * (ex.inc || 1))) + "</span>" +
+      '<span class="suggest-step">' + (sgNext.dir > 0 ? "+" : "\u2212") + esc(ex.unit === "kg" ? Number(Math.abs(sgNext.load - sgNext.from).toFixed(2)) + "kg" : fmtLoad(ex, sgNext.steps * (ex.inc || 1))) + "</span>" +
       "</div>" +
       '<div class="suggest-why">' + esc(suggestWhy(ex, sgNext)) + "</div></div>";
   }
@@ -2747,6 +2814,7 @@ function renderExercise() {
     '<div class="hint" id="loadHint">' +
     (ex.unit === "pin" ? "Cable pin position. Use .5 for a half step, shown as \u201c+\u201d."
       : ex.unit === "bw" ? "Bodyweight movement."
+        : ex.stack ? "Follows the numbers on the stack" + (ex.plus ? ", with + for halfway between two plates. Type the halfway kilos for a + (47.5 for 45+)." : ".")
         : ex.plus ? "Steps of " + ex.inc * 2 + "kg, with + for the " + ex.inc + "kg half step between them. Type " + (ex.inc * 2 * 10 + ex.inc) + " for " + ex.inc * 2 * 10 + "+."
           : "Steps of " + ex.inc + "kg.") +
     (isPB && peak != null ? ' <span style="color:var(--pb);font-weight:600">Above your peak of ' + esc(fmtLoad(ex, peak)) + ".</span>" : "") +
@@ -2830,7 +2898,7 @@ function renderExercise() {
     "</div>" +
     (target == null
       ? '<div class="hint">No working load set for this lift yet. Type what you actually used and save a set; that becomes the load and the baseline everything else is measured from.</div>'
-      : '<div class="hint">Deload drops the working load to ' + esc(fmtLoad(ex, roundToInc(target * 0.7, ex.inc || 1))) +
+      : '<div class="hint">Deload drops the working load to ' + esc(fmtLoad(ex, snapLoad(ex, target * (1 - DELOAD_PCT)))) +
         " and leaves your peak untouched" + (peak == null ? "." : ", so a future return to " + esc(fmtLoad(ex, peak)) + " still counts as re-attainment rather than a PB.") + "</div>");
 
   /* Folded away by default: the reps to beat are already at the top of the
@@ -3272,7 +3340,7 @@ function bumpLoad(dir) {
   const cur = parseFloat(draft.load);
   const stored = state.loads[ex.id];
   const from = isNaN(cur) ? (stored == null ? 0 : stored) : cur;
-  const v = Math.max(0, from + dir * inc);
+  const v = ex.stack ? moveLoad(ex, from, dir) : Math.max(0, from + dir * inc);
   draft.load = String(Number(v.toFixed(2)));
   render();
 }
@@ -3296,7 +3364,8 @@ function toggleDrop(i) {
   const main = parseFloat(draft.load);
   if (!(main > 0)) return;
   const inc = ex.inc || 1;
-  const load = Math.min(Math.max(inc, roundToInc(main * 0.75, inc)), Math.max(inc, main - inc));
+  let load = ex.stack ? snapLoad(ex, main * 0.75) : Math.min(Math.max(inc, roundToInc(main * 0.75, inc)), Math.max(inc, main - inc));
+  if (ex.stack && load >= main) load = moveLoad(ex, main, -1);
   const sets = liftSets(ex.id).sort((a, b) => b.ts - a.ts);
   const goal = setGoal(ex, sets.find((l) => l.load === main) || null, i);
   draft.drops[i] = { load: Number(load.toFixed(2)), reps: Math.max(1, goal - draft.reps[i]) };
@@ -3308,7 +3377,7 @@ function dropBy(i, field, dir) {
   const ex = BY_ID[view.exId];
   const d = draft.drops[i];
   if (!d) return;
-  if (field === "load") d.load = Number(Math.max(ex.inc || 1, d.load + dir * (ex.inc || 1)).toFixed(2));
+  if (field === "load") d.load = ex.stack ? moveLoad(ex, d.load, dir) : Number(Math.max(ex.inc || 1, d.load + dir * (ex.inc || 1)).toFixed(2));
   else d.reps = Math.max(1, d.reps + dir);
   render();
 }
@@ -3392,7 +3461,7 @@ function deload() {
   const ex = BY_ID[view.exId];
   const target = state.loads[ex.id];
   if (target == null) { flash("Nothing to deload yet, save a set first"); return; }
-  const nl = roundToInc(target * (1 - DELOAD_PCT), ex.inc || 1);
+  const nl = snapLoad(ex, target * (1 - DELOAD_PCT));
   if (!confirm("Deload " + ex.name + " by 30%, from " + fmtLoad(ex, target) + " to " + fmtLoad(ex, nl) + "?")) return;
   persist({
     loads: withTwin(state.loads, ex.id, nl),
@@ -5243,7 +5312,7 @@ function whoopContent() {
     }
     if (body) {
       out += '<div class="' + (state.whoopWorkouts.length ? "panel measured" : "panel") + '"><div class="panel-label">Load, then the next morning</div>' + body +
-        '<div class="hint">Gym sessions are matched to Whoop workouts by time, not by what Whoop called them. Strain comes from heart rate, which lifting barely moves in proportion to the weight, so for a gym session treat it as how hard it felt, and your lifts as the real load. Colours are Whoop\u2019s own recovery bands.</div></div>';
+        '<div class="hint">Gym sessions are matched to Whoop workouts by time, not by what Whoop called them. For a lifting session, a large share of Whoop\u2019s strain is estimated from the activity type and its length, not measured, so two sessions of the same length score alike however hard they were. Your logged lifts are the real load. Colours are Whoop\u2019s own recovery bands.</div></div>';
     }
   }
 
@@ -6146,6 +6215,7 @@ function demoState() {
       : DEMO_BASE[e.id] != null ? DEMO_BASE[e.id]
       : e.unit === "pin" ? Math.max(4, Math.round((e.inc || 1) * 12))
       : Math.round((e.inc || 2.5) * 14);
+    if (e.stack) base[e.id] = snapLoad(e, base[e.id]);
     loads[e.id] = base[e.id]; peaks[e.id] = base[e.id];
   });
 
@@ -6172,7 +6242,7 @@ function demoState() {
         const reps = Math.min(e.hi, e.lo + cycle);
         log.push({
           type: "set", exId: e.id, date: date, ts: ts += 9e5,
-          load: Number(load.toFixed(2)),
+          load: e.stack ? snapLoad(e, load) : Number(load.toFixed(2)),
           reps: Array.from({ length: e.sets }, (_, i) => Math.max(1, reps - (i > 1 ? 1 : 0))),
           rir: w >= 18 && w < 22 ? 0 : 2,          // effort creeps up before the deload
           formReset: false, note: "", flags: [], synced: w < weeks - 2,
