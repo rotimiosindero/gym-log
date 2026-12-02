@@ -612,10 +612,13 @@
   .drop-row { margin: 0 0 12px 62px; padding: 8px 10px; border-left: 2px solid var(--warn); background: var(--panel-2, transparent); border-radius: 0 8px 8px 0; }
   .set-side { width: 62px; display: flex; flex-direction: column; align-items: flex-end; gap: 3px; font-size: 13px; text-align: right; }
   .drop-link { background: none; border: 0; padding: 2px 0; font: inherit; font-size: 11.5px; color: var(--accent); opacity: 0.85; cursor: pointer; white-space: nowrap; }
-  .drop-line { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-  .drop-line + .drop-line { margin-top: 8px; }
-  .drop-tag { font-size: 12px; color: var(--warn); margin-right: 2px; }
-  .drop-val { font-size: 13px; font-weight: 600; min-width: 44px; text-align: center; color: var(--text); }
+  /* Two small steppers in a grid, so the lighter weight and its reps line
+     up under each other instead of wrapping wherever the width runs out. */
+  .drop-grid { display: grid; grid-template-columns: auto 33px minmax(48px, auto) 33px; align-items: center; justify-content: start; gap: 8px; }
+  .drop-tag { font-size: 12px; color: var(--warn); padding-right: 2px; }
+  .drop-val { font-size: 15px; font-weight: 700; text-align: center; color: var(--text); white-space: nowrap; }
+  .drop-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+  @media (max-width: 360px) { .drop-row { margin-left: 20px; } }
   .suggest-why { font-size: 12.5px; color: var(--muted); line-height: 1.55; margin-top: 11px; }
 
   /* A panel heading that is itself the way in to a fuller page. */
@@ -831,7 +834,10 @@ const BASE_PROGRAMME = [
   { id: "ua8", s: "upperA", name: "Tri, palm down", unit: "pin", sets: 3, lo: 6, hi: 8, inc: 1 },
   { id: "ua9", s: "upperA", name: "Bi, preacher", unit: "kg", sets: 3, lo: 6, hi: 8, inc: 2.5 },
   { id: "ua10", s: "upperA", name: "Tri, overhead", unit: "pin", sets: 3, lo: 6, hi: 8, inc: 1 },
-  { id: "ua11", s: "upperA", name: "T-bar", unit: "kg", sets: 4, lo: 6, hi: 8, inc: 5, opt: true },
+  /* Retired 2 Dec 2026: an added T-bar row on the device took its place.
+     It stays here only so a phone that ever logged it keeps that history;
+     anywhere it was never logged, rebuildProgramme() leaves it out. */
+  { id: "ua11", s: "upperA", name: "T-bar", unit: "kg", sets: 4, lo: 6, hi: 8, inc: 5, opt: true, retired: true },
   { id: "ua12", s: "upperA", name: "Kelso shrug (machine row)", unit: "kg", sets: 4, lo: 6, hi: 8, inc: 5, opt: true },
 
   // ---- Lower B
@@ -872,6 +878,7 @@ const BASE_PROGRAMME = [
   { id: "g4", s: "grip", name: "Plate (thumb up) extension", unit: "kg", sets: 3, lo: 10, hi: 15, inc: 5 },
   { id: "g5", s: "grip", name: "Internal rotation", unit: "pin", sets: 3, lo: 6, hi: 8, inc: 0.5 },
   { id: "g6", s: "grip", name: "Shrugs, DB", unit: "kg", sets: 4, lo: 6, hi: 8, inc: 2.5 },
+  { id: "g12", s: "grip", name: "Shrugs, machine", unit: "kg", sets: 4, lo: 6, hi: 8, inc: 5 },
   { id: "g7", s: "grip", name: "Plate grip", unit: "kg", sets: 4, lo: 45, hi: 45, inc: 2.5, repUnit: "sec" },
   { id: "g8", s: "grip", name: "Hanging leg raises", unit: "bw", sets: 3, lo: 8, hi: 10, inc: 0 },
   { id: "g9", s: "grip", name: "Side crunch, cable", unit: "pin", sets: 3, lo: 6, hi: 8, inc: 1 },
@@ -929,7 +936,7 @@ const MG_MAP = {
   ub11: "arms", ub12: "arms", ub13: "arms", ub14: "back",
   ub15: "cuff", ub16: "cuff", ub17: "cuff",
   // Grip, neck & abs
-  g1: "core", g2: "grip", g3: "grip", g4: "grip", g5: "grip", g6: "back",
+  g1: "core", g2: "grip", g3: "grip", g4: "grip", g5: "grip", g6: "back", g12: "back",
   g7: "grip", g8: "core", g9: "core", g10: "neck", g11: "neck",
 };
 
@@ -1102,6 +1109,15 @@ function loadKg(ex, v) {
   return v;
 }
 
+/** Says which lifts were added on this device and how much each has been
+ *  logged, so two lifts with the same name can be told apart before one
+ *  is benched. */
+function editRowNote(e) {
+  const days = new Set(state.log.filter((l) => l.type === "set" && l.exId === e.id).map((l) => l.date)).size;
+  return (e.custom ? " \u00b7 added by you" : "") +
+    " \u00b7 " + (days ? days + (days === 1 ? " session" : " sessions") + " logged" : "never logged");
+}
+
 /** A warm-up set is done light before the working sets and is not logged,
  *  so it shows on the plan and nowhere else. */
 function warmText(e) {
@@ -1150,7 +1166,10 @@ function rebuildProgramme() {
      shipped and custom lifts by id, the same overlay idea as benching, so
      the original is always recoverable and no logged set is touched. */
   const edits = (state.plan && state.plan.edits) || {};
-  PROGRAMME = BASE_PROGRAMME.concat(custom).map((e) => (edits[e.id] ? Object.assign({}, e, edits[e.id]) : e));
+  const log = state.log || [];
+  PROGRAMME = BASE_PROGRAMME
+    .filter((e) => !e.retired || log.some((l) => l.exId === e.id))
+    .concat(custom).map((e) => (edits[e.id] ? Object.assign({}, e, edits[e.id]) : e));
   PROGRAMME.forEach(tagExercise);
   BY_ID = Object.fromEntries(PROGRAMME.map((e) => [e.id, e]));
 }
@@ -1416,7 +1435,7 @@ const STORE_KEY = "gym:tracker:v2";
 const LEGACY_KEY = "gym:tracker:v1";
 const DELOAD_PCT = 0.3;
 const URI_BUDGET = 7000; // conservative ceiling for a custom-protocol URL
-const VERSION = "2.10.4 \u00b7 pec dec stack, cuff warm-ups";
+const VERSION = "2.10.7 \u00b7 machine shrug, move lifts, T-bar retired";
 
 const C = {
   muted: "var(--muted)", accent: "var(--accent)", pb: "var(--pb)",
@@ -2278,7 +2297,7 @@ function renderSessions() {
       const ex = BY_ID[l.exId];
       h += '<div class="list-row"><span>' + esc(ex ? ex.name : l.exId) + "</span>" +
         '<span style="color:var(--muted)">' + esc(l.date) + " · " +
-        (l.type === "deload" ? "Deload" : esc(fmtLoad(ex, l.load) + " · " + fmtReps(ex, l))) +
+        (l.type === "deload" ? "Deload" : esc(fmtLoad(ex, l.load) + " · " + fmtReps(ex, l, ", "))) +
         (l.synced ? "" : ' <span style="color:var(--accent)">●</span>') +
         "</span></div>";
     });
@@ -2386,7 +2405,7 @@ function renderSessionEdit(s) {
       h += '<div class="edit-row" data-id="' + esc(e.id) + '">' +
         '<span class="drag-handle" aria-hidden="true">≡</span>' +
         '<span class="edit-name">' + esc(e.name) + (e.opt ? ' <span class="opt">(if time)</span>' : "") +
-        '<em>' + warmText(e) + e.sets + " × " + e.lo + "–" + e.hi + " · " + esc(groupLabel(e.mg)) + '</em></span>' +
+        '<em>' + warmText(e) + e.sets + " × " + e.lo + "–" + e.hi + " · " + esc(groupLabel(e.mg)) + editRowNote(e) + '</em></span>' +
         '<button class="btn-mini" onclick="openExerciseEdit(\'' + e.id + '\')">Edit</button>' +
         '<button class="btn-mini" onclick="benchExercise(\'' + e.id + '\')">Bench</button>' +
         "</div>";
@@ -2555,6 +2574,11 @@ function renderExerciseEditForm(e) {
     '<div class="stack" style="margin-bottom:10px"><select class="field" id="eeMg">' +
     groups.map((g) => '<option value="' + g + '"' + (g === e.mg ? " selected" : "") + ">" + esc(groupLabel(g)) + "</option>").join("") +
     "</select></div>" +
+    /* A lift with a twin stays put: the pair is one lift done on two days,
+       so moving one half would leave the other mirroring the wrong day. */
+    (twin ? "" : '<div class="stack" style="margin-bottom:10px"><select class="field" id="eeSid" aria-label="Session">' +
+      SESSIONS.map((x) => '<option value="' + x.id + '"' + (x.id === e.s ? " selected" : "") + ">" + esc(x.name) + "</option>").join("") +
+      "</select></div>") +
     '<div class="stack" style="margin-bottom:6px;align-items:center;gap:8px">' +
     '<input class="field" id="eeSets" type="number" inputmode="numeric" min="1" max="10" value="' + e.sets + '" style="max-width:64px">' +
     '<span class="hint" style="margin:0">sets of</span>' +
@@ -2563,9 +2587,9 @@ function renderExerciseEditForm(e) {
     '<input class="field" id="eeHi" type="number" inputmode="numeric" min="1" max="' + max + '" value="' + e.hi + '" style="max-width:64px">' +
     '<span class="hint" style="margin:0">' + (e.repUnit === "sec" ? "seconds" : "reps") + "</span></div>" +
     (e.custom && e.unit === "kg" ? renderTableChoice(e) : "") +
-    '<div class="hint" style="margin-bottom:12px">Nothing already logged changes. Progress is judged on the new range from the next session, and a new group moves this lift into that group on the Progress and Strength pages.' +
+    '<div class="hint" style="margin-bottom:12px">Nothing already logged changes. Progress is judged on the new range from the next session, and a new group moves this lift into that group on the Progress and Strength pages. A new session takes the lift and its history there.' +
     (twin ? " " + esc(twin.name) + " on " + esc(SESSIONS.find((x) => x.id === twin.s).name) + " is the same lift, so the group, sets and range change there too; its name stays its own." : "") +
-    (base && edited ? " Originally " + esc(base.name) + ", " + base.sets + " \u00d7 " + base.lo + "\u2013" + base.hi + ", " + esc(groupLabel(base.mg || MG_MAP[base.id])) + "." : "") +
+    (base && edited ? " Originally " + esc(base.name) + (base.s !== e.s ? " on " + esc(SESSIONS.find((x) => x.id === base.s).name) : "") + ", " + base.sets + " \u00d7 " + base.lo + "\u2013" + base.hi + ", " + esc(groupLabel(base.mg || MG_MAP[base.id])) + "." : "") +
     "</div>" +
     '<div class="stack">' +
     '<button class="btn-secondary auto" onclick="saveExerciseEdit(\'' + e.id + '\')">Save</button>' +
@@ -2611,6 +2635,8 @@ function saveExerciseEdit(id) {
   const sets = parseInt(document.getElementById("eeSets").value, 10);
   const lo = parseInt(document.getElementById("eeLo").value, 10);
   const hi = parseInt(document.getElementById("eeHi").value, 10);
+  const sidEl = document.getElementById("eeSid");
+  const sid = sidEl ? sidEl.value : undefined;
   const tableEl = document.getElementById("eeTable");
   const stdTable = tableEl ? tableEl.value : undefined;
   const max = e.repUnit === "sec" ? 600 : 100;
@@ -2624,6 +2650,7 @@ function saveExerciseEdit(id) {
   const diff = (b, v) => {
     const out = {};
     if (v.name !== undefined && v.name !== b.name) out.name = v.name;
+    if (v.s !== undefined && v.s !== b.s) out.s = v.s;
     if (v.mg !== (b.mg || MG_MAP[b.id])) out.mg = v.mg;
     if (v.sets !== b.sets) out.sets = v.sets;
     if (v.lo !== b.lo) out.lo = v.lo;
@@ -2633,7 +2660,7 @@ function saveExerciseEdit(id) {
   };
   const edits = Object.assign({}, state.plan.edits || {});
   const put = (exId, d) => { if (Object.keys(d).length) edits[exId] = d; else delete edits[exId]; };
-  put(id, diff(base, { name: name, mg: mg, sets: sets, lo: lo, hi: hi, stdTable: stdTable }));
+  put(id, diff(base, { name: name, s: sid, mg: mg, sets: sets, lo: lo, hi: hi, stdTable: stdTable }));
   const tw = TWIN[id] && baseExercise(TWIN[id]);
   if (tw) {
     const keepName = (state.plan.edits || {})[tw.id] && state.plan.edits[tw.id].name;
@@ -2642,7 +2669,7 @@ function saveExerciseEdit(id) {
   persist({ plan: Object.assign({}, state.plan, { edits: edits }) });
   rebuildProgramme();
   editingEx = null;
-  flash("Saved " + name);
+  flash(sid && sid !== e.s ? "Moved " + name + " to " + SESSIONS.find((x) => x.id === sid).name : "Saved " + name);
   render();
 }
 window.saveExerciseEdit = saveExerciseEdit;
@@ -2846,17 +2873,17 @@ function renderExercise() {
       (offer ? '<button class="drop-link" onclick="toggleDrop(' + i + ')">Drop set</button>' : "") +
       "</span></div>";
     if (d) {
-      const unitLabel = ex.repUnit === "sec" ? "sec" : "reps";
-      h += '<div class="drop-row">' +
-        '<div class="drop-line"><span class="drop-tag">Dropped to</span>' +
+      h += '<div class="drop-row"><div class="drop-grid">' +
+        '<span class="drop-tag">Dropped to</span>' +
         '<button class="step-btn sm" aria-label="Lighter" onclick="dropBy(' + i + ',\'load\',-1)">\u2212</button>' +
         '<span class="drop-val">' + esc(fmtLoad(ex, d.load)) + "</span>" +
         '<button class="step-btn sm" aria-label="Heavier" onclick="dropBy(' + i + ',\'load\',1)">+</button>' +
+        '<span class="drop-tag">' + (ex.repUnit === "sec" ? "Seconds" : "Reps") + "</span>" +
         '<button class="step-btn sm" aria-label="Fewer" onclick="dropBy(' + i + ',\'reps\',-1)">\u2212</button>' +
-        '<span class="drop-val">' + d.reps + " " + unitLabel + "</span>" +
+        '<span class="drop-val">' + d.reps + "</span>" +
         '<button class="step-btn sm" aria-label="More" onclick="dropBy(' + i + ',\'reps\',1)">+</button>' +
         "</div>" +
-        '<div class="drop-line">' +
+        '<div class="drop-acts">' +
         (i < draft.reps.length - 1
           ? '<button class="btn-mini" onclick="dropRest(' + i + ')">Rest of the sets at ' + esc(fmtLoad(ex, d.load)) + "</button>"
           : "") +
@@ -2913,7 +2940,7 @@ function renderExercise() {
       h += '<div class="list-row"><span style="color:var(--muted)">' + esc(l.date) + (other ? " \u00b7 " + esc(other.name) : "") + "</span><span>" +
         (l.type === "deload"
           ? '<span style="color:var(--warn)">Deload to ' + esc(fmtLoad(ex, l.load)) + "</span>"
-          : esc(fmtLoad(ex, l.load)) + " \u00b7 " + esc(fmtReps(ex, l)) +
+          : esc(fmtLoad(ex, l.load)) + " \u00b7 " + esc(fmtReps(ex, l, ", ")) +
             (l.flags && l.flags.length ? ' <span style="color:var(--accent)">' + esc(l.flags.join(" ")) + "</span>" : "")) +
         "</span></div>";
     });
@@ -3129,7 +3156,7 @@ function renderLog() {
     const ex = BY_ID[l.exId];
     h += '<div class="list-row"><span>' + esc(ex ? ex.name : l.exId) + (l.synced ? "" : ' <span style="color:var(--accent)">\u25cf</span>') + "</span>" +
       '<span style="color:var(--muted);text-align:right">' + esc(l.date) + " \u00b7 " +
-      (l.type === "deload" ? "Deload to " + esc(fmtLoad(ex, l.load)) : esc(fmtLoad(ex, l.load) + " \u00b7 " + fmtReps(ex, l))) +
+      (l.type === "deload" ? "Deload to " + esc(fmtLoad(ex, l.load)) : esc(fmtLoad(ex, l.load) + " \u00b7 " + fmtReps(ex, l, ", "))) +
       "</span></div>";
   });
 
