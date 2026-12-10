@@ -449,6 +449,9 @@
     padding: 8px 0; border-bottom: 1px solid var(--line);
     font-size: 13px;
   }
+  .list-row.tap { cursor: pointer; }
+  .list-row.open { border-bottom-color: transparent; }
+  .fix-panel { padding: 4px 0 12px; border-bottom: 1px solid var(--line); }
 
   .note {
     background: var(--bad-tint);
@@ -824,7 +827,7 @@ const BASE_PROGRAMME = [
   { id: "ua13", s: "upperA", name: "Internal Rotation, Cable", unit: "pin", sets: 1, warm: 1, lo: 10, hi: 15, inc: 0.5, lead: true },
   { id: "ua14", s: "upperA", name: "External Rotation, Cable", unit: "pin", sets: 1, warm: 1, lo: 10, hi: 15, inc: 0.5, lead: true },
   { id: "ua15", s: "upperA", name: "90 degree Rotation, Cable", unit: "pin", sets: 1, warm: 1, lo: 10, hi: 15, inc: 0.5, lead: true },
-  { id: "ua1", s: "upperA", name: "Machine press (mid)", unit: "kg", sets: 4, lo: 6, hi: 8, inc: 2.5 },
+  { id: "ua1", s: "upperA", name: "Machine press (mid)", unit: "kg", sets: 4, lo: 6, hi: 8, inc: 2.5, perSide: true },
   { id: "ua2", s: "upperA", name: "Bent-over row, underhand BB", unit: "kg", sets: 4, lo: 6, hi: 8, inc: 2.5 },
   { id: "ua3", s: "upperA", name: "Bent-over row, overhand BB (form)", unit: "kg", sets: 4, lo: 6, hi: 8, inc: 2.5 },
   { id: "ua4", s: "upperA", name: "Overhead DB", unit: "kg", sets: 4, lo: 6, hi: 8, inc: 2.5 },
@@ -1435,7 +1438,7 @@ const STORE_KEY = "gym:tracker:v2";
 const LEGACY_KEY = "gym:tracker:v1";
 const DELOAD_PCT = 0.3;
 const URI_BUDGET = 7000; // conservative ceiling for a custom-protocol URL
-const VERSION = "2.10.7 \u00b7 machine shrug, move lifts, T-bar retired";
+const VERSION = "2.10.10 \u00b7 correct log entries, InBody file import";
 
 const C = {
   muted: "var(--muted)", accent: "var(--accent)", pb: "var(--pb)",
@@ -1941,6 +1944,7 @@ let bodySeg = "weight";   // Body tab segment: weight | composition | recovery
 let sessionEdit = false;  // whether the current session page is in Edit exercises mode
 let editingEx = null;     // which lift's details are open for editing, if any
 let historyOpen = false;  // whether an exercise page shows its recent sessions
+let fixingTs = null;      // which logged entry is open for correcting, if any
 
 function load() {
   let saved = null;
@@ -2032,6 +2036,7 @@ function go(next) {
   infoOpen = null;
   sessionEdit = false;
   editingEx = null;
+  fixingTs = null;
   window.scrollTo(0, 0);
   render();
 }
@@ -2842,6 +2847,7 @@ function renderExercise() {
     (ex.unit === "pin" ? "Cable pin position. Use .5 for a half step, shown as \u201c+\u201d."
       : ex.unit === "bw" ? "Bodyweight movement."
         : ex.stack ? "Follows the numbers on the stack" + (ex.plus ? ", with + for halfway between two plates. Type the halfway kilos for a + (47.5 for 45+)." : ".")
+        : ex.perSide ? "Per side: the plates on one arm. Steps of " + ex.inc + "kg."
         : ex.plus ? "Steps of " + ex.inc * 2 + "kg, with + for the " + ex.inc + "kg half step between them. Type " + (ex.inc * 2 * 10 + ex.inc) + " for " + ex.inc * 2 * 10 + "+."
           : "Steps of " + ex.inc + "kg.") +
     (isPB && peak != null ? ' <span style="color:var(--pb);font-weight:600">Above your peak of ' + esc(fmtLoad(ex, peak)) + ".</span>" : "") +
@@ -2934,15 +2940,15 @@ function renderExercise() {
   if (history.length) {
     h += '<div class="mt-lg"><button class="btn-mini" onclick="toggleHistory()">' +
       (historyOpen ? "Hide history" : "History \u00b7 last " + history.length) + "</button>";
-    if (historyOpen) h += '<div style="margin-top:10px"></div>';
+    if (historyOpen) h += '<div class="hint" style="margin-top:10px">Tap an entry to correct or delete it.</div>';
     (historyOpen ? history : []).forEach((l) => {
       const other = l.exId !== ex.id ? SESSIONS.find((x) => x.id === BY_ID[l.exId].s) : null;
-      h += '<div class="list-row"><span style="color:var(--muted)">' + esc(l.date) + (other ? " \u00b7 " + esc(other.name) : "") + "</span><span>" +
+      h += '<div class="list-row tap' + (fixingTs === l.ts ? " open" : "") + '" onclick="fixEntry(' + l.ts + ')"><span style="color:var(--muted)">' + esc(l.date) + (other ? " \u00b7 " + esc(other.name) : "") + "</span><span>" +
         (l.type === "deload"
           ? '<span style="color:var(--warn)">Deload to ' + esc(fmtLoad(ex, l.load)) + "</span>"
           : esc(fmtLoad(ex, l.load)) + " \u00b7 " + esc(fmtReps(ex, l, ", ")) +
             (l.flags && l.flags.length ? ' <span style="color:var(--accent)">' + esc(l.flags.join(" ")) + "</span>" : "")) +
-        "</span></div>";
+        "</span></div>" + (fixingTs === l.ts ? renderEntryFix(l) : "");
     });
     h += "</div>";
   }
@@ -3154,13 +3160,14 @@ function renderLog() {
 
   rows.forEach((l) => {
     const ex = BY_ID[l.exId];
-    h += '<div class="list-row"><span>' + esc(ex ? ex.name : l.exId) + (l.synced ? "" : ' <span style="color:var(--accent)">\u25cf</span>') + "</span>" +
+    const can = ex && (l.type === "set" || l.type === "deload");
+    h += '<div class="list-row' + (can ? " tap" : "") + (fixingTs === l.ts ? " open" : "") + '"' + (can ? ' onclick="fixEntry(' + l.ts + ')"' : "") + '><span>' + esc(ex ? ex.name : l.exId) + (l.synced ? "" : ' <span style="color:var(--accent)">\u25cf</span>') + "</span>" +
       '<span style="color:var(--muted);text-align:right">' + esc(l.date) + " \u00b7 " +
       (l.type === "deload" ? "Deload to " + esc(fmtLoad(ex, l.load)) : esc(fmtLoad(ex, l.load) + " \u00b7 " + fmtReps(ex, l, ", "))) +
-      "</span></div>";
+      "</span></div>" + (can && fixingTs === l.ts ? renderEntryFix(l) : "");
   });
 
-  h += '<div class="hint">A dot marks an entry that has not been appended to Obsidian yet.</div>';
+  h += '<div class="hint">A dot marks an entry that has not been appended to Obsidian yet. Tap an entry to correct or delete it.</div>';
   shell(h);
 }
 
@@ -3445,6 +3452,92 @@ function resetReps() {
   render();
 }
 window.resetReps = resetReps;
+
+/* ---- correcting a logged entry ----
+   A typo in the weight would otherwise sit in the log for good and, worse,
+   become the peak every later session is measured against. The peak is
+   only recalculated when the entry being changed could have set it, since
+   a peak can predate the log and recalculating from the log alone would
+   quietly lose it. */
+function fixEntry(ts) { fixingTs = fixingTs === ts ? null : ts; render(); }
+window.fixEntry = fixEntry;
+
+function renderEntryFix(l) {
+  const ex = BY_ID[l.exId];
+  const stop = ' onclick="event.stopPropagation()"';
+  let h = '<div class="fix-panel"' + stop + ">";
+  if (l.type === "set") {
+    h += '<div class="stack" style="margin-bottom:8px;align-items:center;gap:8px">' +
+      (ex.unit === "bw" ? "" :
+        '<input class="field" id="fxLoad" type="number" inputmode="decimal" step="any" min="0" value="' + l.load + '" style="max-width:90px" aria-label="Weight">' +
+        '<span class="hint" style="margin:0">' + (ex.unit === "pin" ? "pin" : "kg" + (ex.perSide ? " per side" : "")) + "</span>") +
+      '<input class="field" id="fxReps" inputmode="numeric" value="' + esc(l.reps.join(", ")) + '" style="max-width:150px" aria-label="Reps">' +
+      '<span class="hint" style="margin:0">' + (ex.repUnit === "sec" ? "seconds" : "reps") + "</span></div>" +
+      '<div class="hint" style="margin-bottom:10px">Reps per set, separated by commas.' +
+      (ex.plus || ex.stack ? " Type the halfway kilos for a +." : ex.unit === "pin" ? " Use .5 for a +." : "") +
+      (hasDrop(l) ? " The dropped part of each set stays as it was." : "") +
+      (l.synced ? " This entry is already in Gym.md, so change that line there too." : "") + "</div>";
+  } else {
+    h += '<div class="hint" style="margin-bottom:10px">' + (l.synced ? "This entry is already in Gym.md, so remove that line there too." : "A deload can only be deleted.") + "</div>";
+  }
+  h += '<div class="stack">' +
+    (l.type === "set" ? '<button class="btn-mini solid" onclick="saveEntryFix(' + l.ts + ')">Save</button>' : "") +
+    '<button class="btn-mini warn" onclick="deleteEntry(' + l.ts + ')">Delete</button>' +
+    '<button class="btn-mini" onclick="fixEntry(' + l.ts + ')">Cancel</button>' +
+    "</div></div>";
+  return h;
+}
+
+/** Writes a changed log, then puts the lift's working load and peak right.
+ *  `old` is the entry as it was before the change. */
+function commitFix(log, old) {
+  const ids = [old.exId].concat(TWIN[old.exId] ? [TWIN[old.exId]] : []);
+  const mine = log.filter((l) => ids.indexOf(l.exId) >= 0 && (l.type === "set" || l.type === "deload")).sort((a, b) => b.ts - a.ts);
+  const patch = { log: log };
+  // The working load follows the newest entry, as it does when one is saved.
+  const newestBefore = state.log.filter((l) => ids.indexOf(l.exId) >= 0 && (l.type === "set" || l.type === "deload")).sort((a, b) => b.ts - a.ts)[0];
+  if (newestBefore && newestBefore.ts === old.ts && mine.length) patch.loads = withTwin(state.loads, old.exId, mine[0].load);
+  // The peak moves only when this entry may have been what set it.
+  const peak = state.peaks[old.exId];
+  const loads = mine.filter((l) => l.type === "set").map((l) => l.load);
+  const top = loads.length ? Math.max.apply(null, loads) : null;
+  if (old.type === "set" && peak != null && old.load >= peak) patch.peaks = withTwin(state.peaks, old.exId, top);
+  else if (top != null && (peak == null || top > peak)) patch.peaks = withTwin(state.peaks, old.exId, top);
+  persist(patch);
+  fixingTs = null;
+  draft = null;
+  render();
+}
+
+function saveEntryFix(ts) {
+  const old = state.log.find((l) => l.ts === ts);
+  if (!old) return;
+  const ex = BY_ID[old.exId];
+  const loadEl = document.getElementById("fxLoad");
+  const load = loadEl ? parseFloat(loadEl.value) : old.load;
+  if (!(load >= 0)) { flash("The weight needs to be a number"); return; }
+  const reps = document.getElementById("fxReps").value.split(/[,\s]+/).filter(Boolean).map(Number);
+  const max = ex.repUnit === "sec" ? 600 : 100;
+  if (!reps.length || reps.length > 10 || reps.some((r) => !(Number.isInteger(r) && r >= 0 && r <= max))) {
+    flash("Reps should be whole numbers separated by commas"); return;
+  }
+  const next = Object.assign({}, old, { load: ex.unit === "bw" ? 0 : load, reps: reps });
+  if (old.drops) next.drops = reps.map((_, i) => old.drops[i] || null);
+  if (load < old.load && next.flags) next.flags = next.flags.filter((f) => f !== "PB");
+  commitFix(state.log.map((l) => (l.ts === ts ? next : l)), old);
+  flash("Entry corrected");
+}
+window.saveEntryFix = saveEntryFix;
+
+function deleteEntry(ts) {
+  const old = state.log.find((l) => l.ts === ts);
+  if (!old) return;
+  const ex = BY_ID[old.exId];
+  if (!confirm("Delete " + (ex ? ex.name : "this entry") + " on " + old.date + "? This can’t be undone.")) return;
+  commitFix(state.log.filter((l) => l.ts !== ts), old);
+  flash("Entry deleted");
+}
+window.deleteEntry = deleteEntry;
 
 function saveSet() {
   const ex = BY_ID[view.exId];
@@ -4116,7 +4209,8 @@ function weekBuckets(n) {
     const parts = [{ load: l.load, reps: sum(l.reps) }].concat((l.drops || []).filter(Boolean));
     parts.forEach((p) => {
       if (ex.unit === "kg") {
-        b[w].vol += p.load * (ex.db && state.settings.dbPer !== "total" ? 2 : 1) * p.reps;
+        // A per-side machine load is one arm of two, so both get counted.
+        b[w].vol += p.load * ((ex.db && state.settings.dbPer !== "total") || ex.perSide ? 2 : 1) * p.reps;
       } else if (ex.unit === "pin") {
         const k = pinToKg(ex, p.load);
         if (k != null) b[w].vol += k * p.reps;
@@ -5915,7 +6009,8 @@ function parseInBodyDate(raw) {
 const isDateStr = (s) => /^\d{4}-\d{2}-\d{2}$/.test(s) && !isNaN(parseD(s).getTime());
 
 /** Splits a CSV line, honouring quoted fields. */
-function splitCsvLine(line) {
+function splitCsvLine(line, sep) {
+  sep = sep || ",";
   const out = []; let cur = "", q = false;
   for (let i = 0; i < line.length; i++) {
     const c = line[i];
@@ -5924,7 +6019,7 @@ function splitCsvLine(line) {
       else if (c === '"') q = false;
       else cur += c;
     } else if (c === '"') q = true;
-    else if (c === ",") { out.push(cur); cur = ""; }
+    else if (c === sep) { out.push(cur); cur = ""; }
     else cur += c;
   }
   out.push(cur);
@@ -5939,7 +6034,10 @@ function parseInBody(text) {
   const lines = String(text).replace(/^﻿/, "").split(/\r?\n/).filter((l) => l.trim().length);
   if (lines.length < 2) return { scans: [], skipped: 0, unknown: [], error: "Needs a header row and at least one scan." };
 
-  const hdr = splitCsvLine(lines[0]);
+  /* A table copied out of Numbers or Excel on a phone arrives with tabs
+     between the columns rather than commas, so either is accepted. */
+  const sep = lines[0].indexOf("\t") >= 0 && lines[0].indexOf(",") < 0 ? "\t" : ",";
+  const hdr = splitCsvLine(lines[0], sep);
   const cols = hdr.map((h) => ({ norm: normHdr(h), unit: hdrUnit(h), raw: h }));
   const dateCol = cols.findIndex((c) => c.norm === "date");
   if (dateCol < 0) return { scans: [], skipped: 0, unknown: [], error: "No Date column found. Is this an InBody export?" };
@@ -5950,7 +6048,7 @@ function parseInBody(text) {
   const scans = [];
   let skipped = 0;
   for (let i = 1; i < lines.length; i++) {
-    const vals = splitCsvLine(lines[i]);
+    const vals = splitCsvLine(lines[i], sep);
     if (vals.length !== hdr.length) { skipped++; continue; }
     const when = parseInBodyDate(vals[dateCol]);
     if (!when) { skipped++; continue; }
@@ -5997,9 +6095,9 @@ function leanMassKg() {
 /* ---- import, review before writing anything ---- */
 let inbodyPending = null;
 
-function reviewInBody() {
+function reviewInBody(text) {
   const el = document.getElementById("inbodyPaste");
-  const res = parseInBody(el ? el.value : "");
+  const res = parseInBody(text != null ? text : el ? el.value : "");
   if (res.error) { flash(res.error); return; }
   if (!res.scans.length) { flash("No readable scans in that. " + res.skipped + " row(s) skipped"); return; }
   const known = new Set(state.inbody.map((r) => r.at));
@@ -6012,6 +6110,18 @@ function reviewInBody() {
   render();
 }
 window.reviewInBody = reviewInBody;
+
+/** Reads the export straight from Files. On a phone a CSV opens as a
+ *  table, and copying from that does not give the text back. */
+function readInBodyFile(input) {
+  const file = input.files && input.files[0];
+  if (!file) return;
+  const r = new FileReader();
+  r.onload = () => { input.value = ""; reviewInBody(String(r.result || "")); };
+  r.onerror = () => flash("Could not read that file");
+  r.readAsText(file);
+}
+window.readInBodyFile = readInBodyFile;
 
 function confirmInBody() {
   if (!inbodyPending) return;
@@ -6170,13 +6280,17 @@ function inbodyPanel() {
 function inbodyImportBox() {
   return '<div class="divider">' +
     '<div class="lbl" style="margin-bottom:6px">Import a scan</div>' +
-    '<textarea class="field" id="inbodyPaste" rows="3" placeholder="Paste the CSV from the InBody app, header row included"></textarea>' +
+    '<div class="stack" style="margin-bottom:10px">' +
+    '<label class="btn-secondary auto" style="cursor:pointer">Choose the CSV file' +
+    '<input type="file" accept=".csv,text/csv,text/comma-separated-values,text/plain" style="display:none" onchange="readInBodyFile(this)"></label></div>' +
+    '<div class="hint" style="margin-bottom:8px">Or paste it, header row included. A table copied from Numbers or Excel works too.</div>' +
+    '<textarea class="field" id="inbodyPaste" rows="3" placeholder="Paste the scan here"></textarea>' +
     '<div class="stack" style="margin-top:10px"><button class="btn-secondary auto" onclick="reviewInBody()">Read it</button></div>' +
     "</div>";
 }
 
 const INBODY_INFO =
-  "<p>Pasted straight from the InBody app's CSV export. It is read here and kept in this browser only, never sent anywhere and never written into the app's source.</p>" +
+  "<p>Read straight from the InBody app's CSV export. It is read here and kept in this browser only, never sent anywhere and never written into the app's source.</p>" +
   "<p>The export is in pounds; everything above has been converted to kilos. Values InBody did not measure arrive as a dash and are skipped rather than read as zero. Soft lean mass is one of those, so fat-free mass above is weight minus fat mass, which is the conventional denominator anyway.</p>" +
   "<p>Scan weight is deliberately kept out of the bodyweight chart. A gym InBody and a home scale are calibrated differently and used at different times of day, so mixing them would put steps into the trend that look like weight change and are not.</p>";
 
